@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Overview · UMHPC Slurm Analyzer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect height='32' width='32' rx='8' fill='%230c2827'/%3E%3Cpath fill='%2365ecc2' d='M4 10l12-6 12 6-12 6zM4 14l12 6 12-6v4l-12 6-12-6zM4 21l12 6 12-6v3l-12 6-12-6z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <noscript>Enable JavaScript to analyze logs in this browser.</noscript>
+  <a class="skip" href="#content">Skip to report</a>
+  <aside id="sidebar" aria-label="Sidebar">
+    <div class="brand">
+      <svg width="41" height="41" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#83f5ca" d="m20 1 18 9-18 9-18-9z"/>
+        <path fill="#31dba6" d="m2 15 18 9 18-9v6l-18 9-18-9z"/>
+        <path fill="#16aa88" d="m2 26 18 9 18-9v5l-18 9-18-9z"/>
+      </svg>
+      <div>UMHPC<span>Slurm Analyzer</span></div>
+      <button id="close-nav" class="icon-button mobile" aria-label="Close navigation" data-icon="close"></button>
+    </div>
+    <nav aria-label="Reports">
+      <div class="nav-heading">Workspace</div>
+      <button data-page="overview" data-icon="grid" aria-current="page">Overview</button>
+      <button data-page="jobs" data-icon="layers">Jobs</button>
+      <button data-page="partitions" data-icon="pie">Partitions</button>
+      <button data-page="priorities" data-icon="bars">Priorities</button>
+      <button data-page="errors" data-icon="alert">Errors</button>
+      <button data-page="kills" data-icon="stop">Kill requests</button>
+    </nav>
+    <div class="mesh" aria-hidden="true"></div>
+    <div class="utilities">
+      <button id="guide" data-icon="book">User guide</button>
+      <button id="theme" role="switch" aria-checked="false" data-icon="moon">Dark mode<span class="switch"></span></button>
+    </div>
+    <div class="local" data-icon="shield"><div>Local processing<span>Logs stay on this device</span></div></div>
+  </aside>
+  <div id="scrim" hidden></div>
+  <div class="workspace">
+    <header>
+      <div class="bar">
+        <button id="open-nav" class="icon-button mobile" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" data-icon="menu"></button>
+        <button id="source" aria-haspopup="dialog" aria-label="Log information" data-icon="file">
+          <span id="filename">cluster-demo.log</span><span id="demo-label">Demo</span><span data-icon="down"></span>
+        </button>
+        <div class="actions">
+          <button id="export" class="btn" data-icon="download" aria-label="Export CSV" aria-haspopup="dialog"><span>Export CSV</span></button>
+          <button id="open" class="btn primary" data-icon="upload" aria-label="Open log"><span>Open log</span></button>
+          <input id="file" type="file" hidden>
+        </div>
+      </div>
+    </header>
+    <main id="content" tabindex="-1">
+      <div class="heading">
+        <h1>Overview</h1>
+        <button id="dates" class="btn" aria-haspopup="dialog" aria-label="Select date range" data-icon="calendar">
+          <span id="period">All dates</span><span data-icon="down"></span>
+        </button>
+      </div>
+      <div id="report" aria-busy="true"><p class="loading">Preparing demo…</p></div>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="dialog-title">
+    <div class="dialog-heading">
+      <h2 id="dialog-title"></h2>
+      <button class="icon-button" id="close-dialog" aria-label="Close" data-icon="close"></button>
+    </div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="drop" hidden><div data-icon="upload">Drop a Slurm log to open it</div></div>
+  <div id="message" role="status"></div>
+  <script src="analyzer.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

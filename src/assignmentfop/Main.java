@@ -3,6 +3,7 @@ package assignmentfop;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -16,7 +17,10 @@ import java.util.Scanner;
 public final class Main {
     private static final String USAGE = """
             Usage: java assignmentfop.Main [--summary] [--no-charts] [log-file]
+                   java assignmentfop.Main --html output.html [log-file]
               log-file      UTF-8 Slurm log (default: extracted_log)
+              --html        Create an offline dashboard with parsed records and identifiers.
+                            Without a log, create a demo dashboard. Never overwrite an existing file.
               --summary     Print all six reports once and exit without charts
               --no-charts   Use the interactive menu without chart windows
               --help        Show this help""";
@@ -42,6 +46,25 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("--html")) {
+            if (args.length < 2 || args.length > 3 || args[1].startsWith("-")
+                    || (args.length == 3 && args[2].startsWith("-"))) {
+                System.err.println(USAGE);
+                System.exit(2);
+            }
+            try {
+                Dashboard.write(Path.of(args[1]), args.length == 3 ? Path.of(args[2]) : null);
+                System.out.println("Created " + args[1]);
+                if (args.length == 3) System.out.println("This report includes log identifiers. Keep it private.");
+            } catch (FileAlreadyExistsException ex) {
+                System.err.println("Output already exists. Choose a new filename.");
+                System.exit(1);
+            } catch (IOException | InvalidPathException ex) {
+                System.err.println("Could not create dashboard. " + ex.getMessage());
+                System.exit(1);
+            }
+            return;
+        }
         boolean summary = false;
         boolean charts = true;
         String file = null;

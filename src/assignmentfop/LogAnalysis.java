@@ -8,8 +8,10 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LongSummaryStatistics;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -19,8 +21,9 @@ import java.util.regex.Pattern;
 
 /** Aggregates one chronological Slurm log without retaining its text. */
 final class LogAnalysis {
+    private static final Pattern STAMP = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?");
     private static final Pattern EVENT = Pattern.compile(
-            "\\[?(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?)\\]?\\s+"
+            "\\[?(" + STAMP.pattern() + ")\\]?\\s+"
             + "(sched:\\s+Allocate|_job_complete:)\\s+JobId=(\\d+)(?=\\s|$)(?:\\s+(done)\\b)?");
     private static final Pattern PARTITION = Pattern.compile("\\bPartition=([^\\s,]+)");
     private static final Pattern USER = Pattern.compile("\\buser='([^']+)'");
@@ -29,7 +32,8 @@ final class LogAnalysis {
     private static final Pattern PRIORITY = Pattern.compile(
             "_slurm_rpc_submit_batch_job:\\s+JobId=\\d+\\s+InitPrio=(\\d+)\\b");
 
-    private final Map<String, LocalDateTime> running = new HashMap<>();
+    private record Allocation(LocalDateTime start, int row) {}
+    private final Map<String, Allocation> running = new HashMap<>();
     private final NavigableMap<LocalDate, JobCounts> daily = new TreeMap<>();
     private final Map<String, Long> errors = new TreeMap<>();
     private final Map<String, Long> partitions = new TreeMap<>();
@@ -37,9 +41,48 @@ final class LogAnalysis {
     private final LongSummaryStatistics runtimes = new LongSummaryStatistics();
     private final LongSummaryStatistics priorities = new LongSummaryStatistics();
     private final long[] buckets = new long[8];
+    private Details details;
+
+    // Only interactive HTML reports need individual rows. Console reports keep aggregates.
+    record Job(String id, String partition, LocalDateTime start, LocalDateTime end) {}
+    record Attribute(String group, String value, LocalDateTime time) {}
+
+    static final class Details {
+        final List<Job> jobs = new ArrayList<>();
+        final List<Attribute> attributes = new ArrayList<>();
+        long lines, recognized, undated;
+        private long lastRecord;
+
+        void count(LocalDateTime time) {
+            if (lastRecord != lines) {
+                lastRecord = lines;
+                recognized++;
+                if (time == null) undated++;
+            }
+        }
+
+        void attribute(String group, String value, String line) {
+            Matcher match = STAMP.matcher(line);
+            LocalDateTime time = null;
+            if (match.find()) {
+                try {
+                    time = LocalDateTime.parse(match.group());
+                } catch (DateTimeParseException ignored) {
+                    // Include undated attributes only in full-range totals.
+                }
+            }
+            count(time);
+            attributes.add(new Attribute(group, value, time));
+        }
+    }
 
     static LogAnalysis read(Path path) throws IOException {
+        return read(path, null);
+    }
+
+    static LogAnalysis read(Path path, Details details) throws IOException {
         LogAnalysis analysis = new LogAnalysis();
+        analysis.details = details;
         try (BufferedReader reader = Files.newBufferedReader(path)) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -50,21 +93,28 @@ final class LogAnalysis {
     }
 
     void accept(String line) {
+        if (details != null) details.lines++;
         if (line.contains("error:")) {
             Matcher user = USER.matcher(line);
-            errors.merge(user.find() ? user.group(1) : "(unattributed)", 1L, Long::sum);
+            String name = user.find() ? user.group(1) : "(unattributed)";
+            errors.merge(name, 1L, Long::sum);
+            if (details != null) details.attribute("errors", name, line);
             return;
         }
+        String group = null;
         if (line.contains("sched") && line.contains("Partition=")) {
             Matcher partition = PARTITION.matcher(line);
             if (partition.find()) {
-                partitions.merge(partitionGroup(partition.group(1)), 1L, Long::sum);
+                group = partitionGroup(partition.group(1));
+                partitions.merge(group, 1L, Long::sum);
+                if (details != null) details.attribute("partitions", group, line);
             }
         }
         if (line.contains("REQUEST_KILL_JOB")) {
             Matcher kill = KILL.matcher(line);
             if (kill.find()) {
                 kills.merge(kill.group(1), 1L, Long::sum);
+                if (details != null) details.attribute("kills", kill.group(1), line);
             }
         }
         if (line.contains("InitPrio=")) {
@@ -73,6 +123,7 @@ final class LogAnalysis {
                 try {
                     long value = Long.parseLong(priority.group(1));
                     priorities.accept(value);
+                    if (details != null) details.attribute("priorities", Long.toString(value), line);
                     // The first bucket includes zero. Exact multiples stay in the lower bucket.
                     int index = (int) Math.min(7, Math.max(0, value - 1) / 10_000);
                     buckets[index]++;
@@ -87,7 +138,7 @@ final class LogAnalysis {
                 boolean start = event.group(2).startsWith("sched:");
                 if (start || event.group(4) != null) {
                     try {
-                        recordEvent(LocalDateTime.parse(event.group(1)), event.group(3), start);
+                        recordEvent(LocalDateTime.parse(event.group(1)), event.group(3), start, group);
                     } catch (DateTimeParseException ignored) {
                         // An invalid timestamp cannot be assigned to a day or duration.
                     }
@@ -106,16 +157,24 @@ final class LogAnalysis {
         };
     }
 
-    private void recordEvent(LocalDateTime time, String id, boolean start) {
+    private void recordEvent(LocalDateTime time, String id, boolean start, String group) {
         daily.merge(time.toLocalDate(), start ? new JobCounts(1, 0) : new JobCounts(0, 1),
                 JobCounts::plus);
+        if (details != null) details.count(time);
         if (start) {
-            running.putIfAbsent(id, time);
+            running.putIfAbsent(id, new Allocation(time, details == null ? -1 : details.jobs.size()));
+            if (details != null) details.jobs.add(new Job(id, group, time, null));
         } else {
-            LocalDateTime from = running.get(id);
-            if (from != null && !time.isBefore(from)) {
-                runtimes.accept(Duration.between(from, time).toMillis());
+            Allocation from = running.get(id);
+            if (from != null && !time.isBefore(from.start())) {
+                runtimes.accept(Duration.between(from.start(), time).toMillis());
                 running.remove(id);
+                if (details != null) {
+                    Job job = details.jobs.get(from.row());
+                    details.jobs.set(from.row(), new Job(id, job.partition(), from.start(), time));
+                }
+            } else if (details != null) {
+                details.jobs.add(new Job(id, null, null, time));
             }
         }
     }

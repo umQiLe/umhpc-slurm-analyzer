@@ -10,6 +10,12 @@
 <project name="AssignmentFOP" default="default" basedir=".">
     <description>Builds, tests, and runs the project AssignmentFOP.</description>
     <import file="nbproject/build-impl.xml"/>
+    <!-- Keep the offline dashboard available when the JAR runs outside this checkout. -->
+    <target name="-pre-jar">
+        <copy todir="${build.classes.dir}/web">
+            <fileset dir="web" includes="index.html,style.css,analyzer.js,charts.js,app.js,fonts/inter-latin.woff2,fonts/Inter-OFL.txt"/>
+        </copy>
+    </target>
     <!--
 
     There exist several targets which are by default empty and which can be 
