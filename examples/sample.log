@@ -1,0 +1,11 @@
+[2024-01-31T23:59:57.000] _slurm_rpc_submit_batch_job: JobId=7 InitPrio=10000
+[2024-01-31T23:59:58.125] sched: Allocate JobId=7 NodeList=n1 Partition=cpu-v100s
+[2024-01-31T23:59:59.000] _slurm_rpc_submit_batch_job: JobId=123456 InitPrio=70001
+[2024-02-01T00:00:00.000] sched: Allocate JobId=123456 NodeList=n2 Partition=gpu-v100s
+[2024-02-01T00:00:00.375] _job_complete: JobId=7 done
+[2024-02-01T00:00:01.000] error: invalid account for user='sample-user'
+[2024-02-01T00:00:02.000] error: node unavailable
+[2024-02-01T00:00:03.750] _job_complete: JobId=123456 done
+[2024-02-01T00:00:04.000] _slurm_rpc_submit_batch_job: JobId=8 InitPrio=0
+[2024-02-01T00:00:05.000] sched: Allocate JobId=8 NodeList=n3 Partition=research
+[2024-02-01T00:00:07.000] REQUEST_KILL_JOB JobId=8 uid 42
